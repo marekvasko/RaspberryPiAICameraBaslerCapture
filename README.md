@@ -123,10 +123,15 @@ to retrain or re-export.
   JPEG/PNG need faster storage (NVMe) or a RAM disk as `storage.root`.
 - While the writer encodes 5 MP JPEGs at 10 fps, the AI-camera preview drops to about 18 fps.
 
-## Licensing notes
+## License
 
-- The model weights were trained with [Ultralytics](https://github.com/ultralytics/ultralytics), which is
-  **AGPL-3.0** (Ultralytics also sells an Enterprise license). The `model/` export scripts depend on Ultralytics.
-  The device and server apps don't.
-- Training data: COCO 2017 images plus [COCO-WholeBody](https://github.com/jin-s13/COCO-WholeBody) annotations.
-  Check their terms before redistributing derived datasets.
+The code in this repository is licensed under the [MIT License](LICENSE).
+
+Third-party terms still apply to some parts:
+
+- **Model weights** (`model/weights/`) were trained with [Ultralytics](https://github.com/ultralytics/ultralytics),
+  which is **AGPL-3.0** (Ultralytics also sells an Enterprise license). Using or redistributing the weights, and
+  running the `model/` scripts, which depend on Ultralytics, falls under Ultralytics' terms. The device and server
+  apps don't use Ultralytics.
+- **Training data:** COCO 2017 images plus [COCO-WholeBody](https://github.com/jin-s13/COCO-WholeBody)
+  annotations. Check their terms before redistributing derived datasets.
