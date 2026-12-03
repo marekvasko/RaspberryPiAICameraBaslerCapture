@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pi Capture</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#1b1f24;--mut:#68707a;--line:#e1e4e8;--acc:#2563eb;--ok:#16a34a;--warn:#d97706;--err:#dc2626}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1216;--card:#171b21;--fg:#e6e9ed;--mut:#8b949e;--line:#2a3038;--acc:#5b8dff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0;z-index:2}
+header h1{font-size:16px;margin:0}.pill{padding:2px 10px;border-radius:999px;font-weight:600;font-size:12px;background:var(--line)}
+.pill.capturing{background:var(--err);color:#fff}.pill.idle{background:var(--ok);color:#fff}.pill.cooldown{background:var(--warn);color:#fff}
+.pill.disabled,.pill.disk_full{background:var(--mut);color:#fff}
+main{display:grid;gap:16px;padding:16px;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));max-width:1500px;margin:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+.card h2{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin:0 0 10px}
+img.view{width:100%;border-radius:6px;background:#000;display:block;aspect-ratio:4/3;object-fit:contain}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:0}dt{color:var(--mut)}dd{margin:0;overflow-wrap:anywhere}
+.err{color:var(--err)}button{font:inherit;padding:6px 12px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}button:hover{filter:brightness(1.08)}
+form.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--mut)}
+input,select,textarea{font:inherit;padding:5px 7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);width:100%}
+textarea{font-family:ui-monospace,monospace;font-size:12px;min-height:340px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+.wide{grid-column:1/-1}.scroll{max-height:320px;overflow:auto}.mut{color:var(--mut)}#msg{font-size:12px}
+.roiwrap{position:relative;overflow:hidden;user-select:none;touch-action:none;cursor:crosshair;background:#000;border-radius:6px;min-height:120px}
+.roiwrap img{width:100%;display:block;border-radius:6px;pointer-events:none}
+.roibox{position:absolute;border:2px solid #22c55e;background:rgba(34,197,94,.12);box-shadow:0 0 0 9999px rgba(0,0,0,.35);pointer-events:none}
+.roibox.off{border-style:dashed;border-color:#aaa;background:none;box-shadow:none}
+.roihint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#aaa;font-size:13px;pointer-events:none}
+.checks{display:flex;gap:14px;flex-wrap:wrap;font-size:13px}.checks label{flex-direction:row;align-items:center;gap:6px;color:var(--fg)}.checks input{width:auto}
+</style>
+</head>
+<body>
+<header><h1 id="dev">Pi Capture</h1><span id="state" class="pill">…</span><span id="hand" class="mut"></span>
+<span style="flex:1"></span><button class="primary" onclick="post('/api/trigger')">Trigger now</button><button onclick="post('/api/stop')">Stop</button></header>
+<main>
+  <section class="card"><h2>AI camera (live)</h2><img class="view" src="/api/aicam.mjpg" alt="AI camera stream"><div class="row mut" id="aicam"></div></section>
+  <section class="card"><h2>Basler (last captured frame)</h2><img class="view" id="basimg" alt="Last Basler frame"><div class="row mut" id="basinfo"></div></section>
+  <section class="card"><h2>Basler auto-exposure ROI</h2>
+    <div class="roiwrap" id="roiwrap"><img id="roiimg" alt="Basler snapshot for ROI selection"><div class="roibox" id="roibox"></div>
+      <div class="roihint" id="roihint">Take a snapshot, then drag to draw the region</div></div>
+    <div class="row"><button onclick="snapshot()">Take snapshot</button><button onclick="roiFull()">Full frame</button>
+      <button class="primary" onclick="saveRoi()">Save ROI</button><span id="roimsg" class="mut"></span></div>
+    <div class="checks" style="margin-top:10px">
+      <label><input type="checkbox" id="roi_en"> ROI enabled</label>
+      <label><input type="checkbox" id="roi_b"> use for exposure/gain</label>
+      <label><input type="checkbox" id="roi_wb"> use for white balance</label></div>
+    <form class="grid" id="roiform" style="margin-top:10px" onsubmit="event.preventDefault();saveRoi()">
+      <label>x<input id="roi_x" type="number" step="0.001" min="0" max="1"></label>
+      <label>y<input id="roi_y" type="number" step="0.001" min="0" max="1"></label>
+      <label>width<input id="roi_w" type="number" step="0.001" min="0.001" max="1"></label>
+      <label>height<input id="roi_h" type="number" step="0.001" min="0.001" max="1"></label>
+      <label>Target brightness (0–1)<input id="a_tb" type="number" step="0.01" min="0" max="1"></label>
+      <label>Max auto exposure µs<input id="a_emax" type="number" step="100" min="1"></label>
+      <label>Max auto gain dB<input id="a_gmax" type="number" step="0.5" min="0"></label>
+      <label>Auto profile<select id="a_prof"><option>MinimizeGain</option><option>MinimizeExposureTime</option></select></label>
+      <label>Warm-up frames per session<input id="a_warm" type="number" min="0" max="300"></label>
+    </form>
+    <p class="mut" style="font-size:12px;margin:8px 0 0">The ROI only affects how auto exposure, gain and white balance are measured.
+      Full frames are still saved. Auto values apply when exposure / gain are empty in Settings.</p>
+  </section>
+  <section class="card"><h2>Status</h2><dl id="status"></dl></section>
+  <section class="card"><h2>Settings</h2>
+    <form class="grid" id="quick" onsubmit="saveQuick(event)">
+      <label>Trigger enabled<select name="trigger.enabled"><option value="true">yes</option><option value="false">no</option></select></label>
+      <label>Mode<select name="trigger.mode"><option>burst</option><option>while_present</option></select></label>
+      <label>Hand confidence (sensitivity)<input name="detector.confidence" type="number" step="0.01" min="0" max="1"></label>
+      <label>Consecutive frames to trigger<input name="detector.consecutive_frames" type="number" min="1"></label>
+      <label>Min hand box area (frac.)<input name="detector.min_box_area" type="number" step="0.001" min="0" max="1"></label>
+      <label>Release frames (while_present)<input name="detector.release_frames" type="number" min="1"></label>
+      <label>Basler FPS<input name="basler.fps" type="number" step="0.5" min="0.1"></label>
+      <label>Burst frames<input name="trigger.burst_frames" type="number" min="1"></label>
+      <label>Exposure µs (empty = auto)<input name="basler.exposure_us" type="number" step="1"></label>
+      <label>Gain dB (empty = auto)<input name="basler.gain_db" type="number" step="0.1"></label>
+      <label>Max session duration s<input name="trigger.max_duration_s" type="number" step="0.5"></label>
+      <label>Cooldown s<input name="trigger.cooldown_s" type="number" step="0.5"></label>
+      <label>Save format<select name="basler.save_format"><option>jpg</option><option>png</option><option>raw</option></select></label>
+      <label>Upload enabled<select name="upload.enabled"><option value="true">yes</option><option value="false">no</option></select></label>
+      <label class="wide">Upload URL<input name="upload.url"></label>
+      <div class="row wide"><button class="primary">Apply</button><span id="msg"></span></div>
+    </form>
+  </section>
+  <section class="card"><h2>Full configuration (YAML)</h2><textarea id="yaml" spellcheck="false"></textarea>
+    <div class="row"><button class="primary" onclick="saveYaml()">Save YAML</button><button onclick="loadConfig()">Reload</button><span id="ymsg" class="mut"></span></div></section>
+  <section class="card"><h2>Sessions</h2><div class="row" style="margin:0 0 8px"><button onclick="post('/api/upload/retry')">Retry uploads now</button></div>
+    <div class="scroll"><table><thead><tr><th>Session</th><th>Frames</th><th>Dur s</th><th>Upload</th></tr></thead><tbody id="sessions"></tbody></table></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);let cfg=null;
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function post(u){const r=await fetch(u,{method:'POST'});if(!r.ok)alert((await r.json()).detail||r.status);refresh()}
+function get(o,p){return p.split('.').reduce((a,k)=>a?.[k],o)}
+function set(o,p,v){const ks=p.split('.');const last=ks.pop();ks.reduce((a,k)=>a[k],o)[last]=v}
+async function loadConfig(){cfg=await (await fetch('/api/config')).json();
+  for(const el of $('quick').elements){if(!el.name)continue;const v=get(cfg,el.name);el.value=v===null?'':String(v)}
+  $('yaml').value=await (await fetch('/api/config.yaml')).text()}
+async function saveQuick(e){e.preventDefault();const c=structuredClone(cfg);
+  for(const el of $('quick').elements){if(!el.name)continue;let v=el.value;
+    if(el.type==='number')v=v===''?null:Number(v);else if(v==='true'||v==='false')v=v==='true';set(c,el.name,v)}
+  const r=await fetch('/api/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(c)});
+  $('msg').textContent=r.ok?'Saved ✓':(await r.json()).detail;$('msg').className=r.ok?'mut':'err';if(r.ok)loadConfig()}
+async function saveYaml(){const r=await fetch('/api/config',{method:'PUT',headers:{'Content-Type':'application/yaml'},body:$('yaml').value});
+  $('ymsg').textContent=r.ok?'Saved ✓':(await r.json()).detail;if(r.ok)loadConfig()}
+function fmtBytes(b){return b>1e9?(b/1e9).toFixed(2)+' GB':(b/1e6).toFixed(1)+' MB'}
+async function refresh(){try{const s=await (await fetch('/api/status')).json();
+  $('dev').textContent=s.device_id;$('state').textContent=s.state.replace('_',' ');$('state').className='pill '+s.state;
+  $('hand').textContent=s.hand_present?`✋ hand (${s.best_score})`:'no hand';
+  $('aicam').innerHTML=`${esc(s.aicam.status)} · ${s.aicam.fps} fps (inference ${s.aicam.inference_fps} fps) · ${esc((s.aicam.model||'').split('/').pop())}`+(s.aicam.error?` <span class="err">${esc(s.aicam.error)}</span>`:'');
+  $('basinfo').innerHTML=`${esc(s.basler.model||'')} ${esc(s.basler.serial||'')} · ${s.basler.width||'?'}×${s.basler.height||'?'} · ${esc(s.basler.status)}`+(s.basler.error?` <span class="err">${esc(s.basler.error)}</span>`:'');
+  const u=s.upload,ls=s.last_session,lu=u.last_upload;
+  const rows=[['Session',s.session?`${s.session.id} (${s.session.frames} frames)`:'—'],
+   ['Last session',ls?`${ls.session_id}: ${ls.frames} frames, ${ls.duration_s}s ${ls.error?'⚠ '+ls.error:''}`:'—'],
+   ['Sessions (this run)',s.sessions_total],['Writer queue',`${s.writer.pending} pending, ${s.writer.written} written, ${s.writer.errors} errors`],
+   ['Free disk',`${s.storage.free_gb} GB`],['Upload',`${u.enabled?u.status:'disabled'} → ${u.url}`],
+   ['Upload queue',`${u.pending} session(s)`+(u.current?` · sending ${u.current} (${fmtBytes(u.bytes_sent)})`:'')],
+   ['Last upload',lu?`${lu.session_id} ${fmtBytes(lu.bytes)} @ ${lu.mbps} Mbit/s`:'—'],
+   ['Upload error',u.last_error?`<span class="err">${esc(u.last_error)}</span>`:'—'],
+   ['CPU temp',`${s.cpu_temp_c} °C`],['Uptime',`${Math.round(s.uptime_s/60)} min`]];
+  $('status').innerHTML=rows.map(([k,v])=>`<dt>${k}</dt><dd>${k==='Upload error'?v:esc(v)}</dd>`).join('');
+  if(s.last_session&&$('basimg').dataset.sid!==s.last_session.session_id||s.session){$('basimg').src='/api/basler/last.jpg?'+Date.now();$('basimg').dataset.sid=s.last_session?.session_id}
+}catch(e){$('state').textContent='offline'}}
+async function refreshSessions(){const ss=await (await fetch('/api/sessions')).json();
+  $('sessions').innerHTML=ss.map(x=>`<tr><td>${esc(x.id)}</td><td>${x.frames??'…'}</td><td>${x.duration_s??''}</td><td>${x.uploaded?'✓':x.complete?'pending':'recording'}${x.error?' <span class="err">⚠</span>':''}</td></tr>`).join('')}
+
+let roi=null,drag=null;
+function roiFromCfg(){const r=cfg.basler.auto_roi;roi={x:r.x,y:r.y,w:r.w,h:r.h};
+  $('roi_en').checked=r.enabled;$('roi_b').checked=r.use_for_brightness;$('roi_wb').checked=r.use_for_white_balance;
+  $('a_tb').value=cfg.basler.auto_target_brightness;$('a_emax').value=cfg.basler.auto_exposure_max_us;
+  $('a_gmax').value=cfg.basler.auto_gain_max_db;$('a_prof').value=cfg.basler.auto_profile;$('a_warm').value=cfg.basler.warmup_frames;drawRoi()}
+function drawRoi(){if(!roi)return;const b=$('roibox');Object.assign(b.style,{left:roi.x*100+'%',top:roi.y*100+'%',width:roi.w*100+'%',height:roi.h*100+'%'});
+  b.classList.toggle('off',!$('roi_en').checked);for(const k of ['x','y','w','h'])if(document.activeElement!==$('roi_'+k))$('roi_'+k).value=roi[k].toFixed(3)}
+function roiFull(){roi={x:0,y:0,w:1,h:1};drawRoi()}
+function loadRoiImg(){const im=$('roiimg');im.onload=()=>$('roihint').style.display='none';im.onerror=()=>{$('roihint').style.display='flex'};im.src='/api/basler/last.jpg?'+Date.now()}
+async function snapshot(){$('roimsg').textContent='grabbing…';const r=await fetch('/api/basler/snapshot',{method:'POST'});const j=await r.json();
+  $('roimsg').textContent=r.ok?`exposure ${Math.round(j.exposure_us)} µs · gain ${(+j.gain_db).toFixed(1)} dB`:j.detail;if(r.ok)loadRoiImg()}
+const clamp=v=>Math.min(1,Math.max(0,v));
+function pt(ev){const r=$('roiwrap').getBoundingClientRect();return {x:clamp((ev.clientX-r.left)/r.width),y:clamp((ev.clientY-r.top)/r.height)}}
+$('roiwrap').addEventListener('pointerdown',ev=>{drag=pt(ev);$('roiwrap').setPointerCapture(ev.pointerId);$('roi_en').checked=true});
+$('roiwrap').addEventListener('pointermove',ev=>{if(!drag)return;const p=pt(ev);
+  roi={x:Math.min(drag.x,p.x),y:Math.min(drag.y,p.y),w:Math.max(0.01,Math.abs(p.x-drag.x)),h:Math.max(0.01,Math.abs(p.y-drag.y))};drawRoi()});
+$('roiwrap').addEventListener('pointerup',()=>{drag=null});
+for(const k of ['x','y','w','h'])$('roi_'+k).addEventListener('input',e=>{const v=parseFloat(e.target.value);if(!isNaN(v)){roi[k]=v;drawRoi()}});
+$('roi_en').addEventListener('change',drawRoi);
+async function saveRoi(){const c=structuredClone(cfg);const b=c.basler;
+  b.auto_roi={enabled:$('roi_en').checked,x:+roi.x.toFixed(4),y:+roi.y.toFixed(4),w:+Math.min(roi.w,1-roi.x).toFixed(4),h:+Math.min(roi.h,1-roi.y).toFixed(4),
+    use_for_brightness:$('roi_b').checked,use_for_white_balance:$('roi_wb').checked};
+  b.auto_target_brightness=+$('a_tb').value;b.auto_exposure_max_us=+$('a_emax').value;b.auto_gain_max_db=+$('a_gmax').value;
+  b.auto_profile=$('a_prof').value;b.warmup_frames=+$('a_warm').value;
+  const r=await fetch('/api/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(c)});
+  $('roimsg').textContent=r.ok?'Saved ✓ (applies at next snapshot/session)':(await r.json()).detail;if(r.ok){await loadConfig()}}
+loadConfig().then(roiFromCfg);loadRoiImg();refresh();refreshSessions();setInterval(refresh,1000);setInterval(refreshSessions,4000);
+</script>
+</body>
+</html>

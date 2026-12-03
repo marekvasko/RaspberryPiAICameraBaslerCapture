@@ -1,0 +1,27 @@
+# Ingest server + Caddy (automatic Let's Encrypt HTTPS, basic auth on the session browser).
+# Needs ports 80/443 reachable from the internet and DNS for INGEST_HOST pointing here.
+#   cp .env.example .env && edit && docker compose -f compose.standalone.yaml up -d --build
+name: picapture-ingest
+services:
+  ingest:
+    build: .
+    image: picapture-ingest:latest
+    restart: unless-stopped
+    environment:
+      - INGEST_TOKENS=${INGEST_TOKENS:?set INGEST_TOKENS in .env}
+    volumes:
+      - ${DATA_DIR:-./data}:/data
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [ingest]
+    ports: ["80:80", "443:443"]
+    environment:
+      - INGEST_HOST=${INGEST_HOST:?set INGEST_HOST in .env}
+      - UI_USER=${UI_USER:-admin}
+      - UI_PASSWORD_HASH=${UI_PASSWORD_HASH:?set UI_PASSWORD_HASH in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+volumes:
+  caddy-data:

@@ -1,0 +1,30 @@
+name: picapture-ingest
+# Ingest server behind an existing Traefik (docker provider, external network "web", cert resolver "tlschallenge").
+# No Traefik? Use compose.standalone.yaml (Caddy, automatic HTTPS) instead.
+services:
+  ingest:
+    build: .
+    image: picapture-ingest:latest
+    restart: unless-stopped
+    environment:
+      - INGEST_TOKENS=${INGEST_TOKENS:?set INGEST_TOKENS in .env}
+    volumes:
+      - ${DATA_DIR:-./data}:/data
+    networks: [web]
+    labels:
+      - traefik.enable=true
+      - traefik.http.services.picapture.loadbalancer.server.port=8000
+      # Device ingest API: bearer-token auth inside the app.
+      - traefik.http.routers.picapture-ingest.rule=Host(`${INGEST_HOST:?set INGEST_HOST in .env}`) && (PathPrefix(`/api/v1`) || Path(`/healthz`))
+      - traefik.http.routers.picapture-ingest.entrypoints=websecure
+      - traefik.http.routers.picapture-ingest.tls.certresolver=tlschallenge
+      - traefik.http.routers.picapture-ingest.service=picapture
+      # Browse UI (everything else): Traefik basic auth (shared users file of the Traefik dashboard).
+      - traefik.http.routers.picapture-ui.rule=Host(`${INGEST_HOST:?set INGEST_HOST in .env}`)
+      - traefik.http.routers.picapture-ui.entrypoints=websecure
+      - traefik.http.routers.picapture-ui.tls.certresolver=tlschallenge
+      - traefik.http.routers.picapture-ui.service=picapture
+      - traefik.http.routers.picapture-ui.middlewares=${UI_AUTH_MIDDLEWARE:?set UI_AUTH_MIDDLEWARE (a basic-auth middleware) in .env}
+networks:
+  web:
+    external: true

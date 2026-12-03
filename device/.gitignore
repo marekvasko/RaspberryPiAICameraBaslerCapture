@@ -1,0 +1,6 @@
+models/*.rpk
+models/pkg/
+models/packerOut.zip
+data/
+config/config.yaml
+.env

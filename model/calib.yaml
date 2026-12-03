@@ -1,0 +1,6 @@
+# Calibration set for INT8 quantization: COCO-WholeBody val2017 converted to YOLO format
+# (see scripts/convert_coco_wholebody.py). Adjust `path` to where your dataset lives.
+path: ../datasets/coco_wholebody
+train: images/val2017
+val: images/val2017
+names: {0: face_box, 1: lefthand_box, 2: righthand_box}

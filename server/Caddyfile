@@ -1,0 +1,8 @@
+{$INGEST_HOST} {
+	# Device API: bearer-token auth is done by the app. Everything else is the session browser.
+	@ui not path /api/v1/* /healthz
+	basic_auth @ui {
+		{$UI_USER} {$UI_PASSWORD_HASH}
+	}
+	reverse_proxy ingest:8000
+}

@@ -1,0 +1,22 @@
+# Runs on the Pi (rootless Docker). `docker compose up -d --build`
+services:
+  picapture:
+    build: .
+    image: picapture-device:latest
+    container_name: picapture
+    restart: unless-stopped
+    # Rootless "privileged" only grants what the host user (video group, udev rules) already has:
+    # access to /dev/media*, /dev/video*, /dev/v4l-subdev*, /dev/dma_heap/* and the Basler USB device.
+    privileged: true
+    environment:
+      - CONFIG_PATH=/config/config.yaml
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    volumes:
+      - /dev:/dev
+      - /run/udev:/run/udev:ro
+      - ./config:/config
+      - ./models:/models:ro
+      - ${DATA_DIR:-./data}:/data
+    ports:
+      # Bind the UI to the Tailscale address only (set UI_BIND in .env); 0.0.0.0 exposes it on the LAN too.
+      - "${UI_BIND:-0.0.0.0}:8080:8080"

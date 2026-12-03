@@ -1,0 +1,14 @@
+[project]
+name = "hand-detector-imx500"
+version = "0.1.0"
+description = "Train + export the COCO-WholeBody face/hand YOLO detector to a Raspberry Pi AI Camera (IMX500) package"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "ultralytics>=8.3.200",
+    "torch>=2.6",
+    "torchvision>=0.21",
+    "onnx",
+]
+
+[tool.uv]
+package = false

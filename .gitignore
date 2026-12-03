@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+server/.env
+server/data/
+device/.env
+device/data/
+device/config/
+device/models/
+model/weights/*_imx_model/model_imx.onnx
+model/weights/*_imx_model/*.pbtxt
+model/weights/*_imx_model/dnnParams.xml

@@ -1,0 +1,54 @@
+device_id: picapture01    # unique per device; must match the token binding on the server
+detector:
+  model_path: /models/network.rpk
+  labels: [face, left_hand, right_hand]
+  trigger_labels: [left_hand, right_hand]
+  confidence: 0.5          # sensitivity: min hand score
+  min_box_area: 0.002      # min hand box area, fraction of the frame
+  consecutive_frames: 3    # frames with a hand before a session starts
+  release_frames: 15       # while_present: frames without a hand before it stops
+  frame_rate: 30.0
+  preview_fps: 8.0
+trigger:
+  enabled: true
+  mode: burst              # burst | while_present
+  burst_frames: 30
+  max_duration_s: 10.0
+  cooldown_s: 2.0
+basler:
+  serial: null             # null = first camera
+  fps: 10.0
+  exposure_us: 4000.0      # null = auto
+  gain_db: 0.0             # null = auto
+  pixel_format: null       # e.g. BayerRG8 / Mono8; null = camera default
+  white_balance_auto: true
+  auto_roi:                # region the auto exposure/gain/white balance measure (normalised 0..1)
+    enabled: false
+    x: 0.25
+    y: 0.25
+    w: 0.5
+    h: 0.5
+    use_for_brightness: true
+    use_for_white_balance: true
+  auto_target_brightness: 0.5
+  auto_exposure_max_us: 20000.0   # cap auto exposure to limit motion blur
+  auto_gain_max_db: 24.0
+  auto_profile: MinimizeGain      # MinimizeGain | MinimizeExposureTime
+  warmup_frames: 0                # frames discarded at session start so auto exposure settles
+  save_format: jpg         # jpg | png | raw (undebayered sensor PNG)
+  jpeg_quality: 95
+  png_compression: 1
+  writer_threads: 3
+storage:
+  root: /data/sessions
+  min_free_gb: 5.0
+  delete_after_upload: false
+  keep_uploaded_days: 7.0
+  save_aicam_snapshot: true
+upload:
+  enabled: true
+  url: https://ingest.example.com   # your ingest server
+  token: CHANGE_ME
+  retry_interval_s: 30.0
+  timeout_s: 600.0
+  verify_tls: true

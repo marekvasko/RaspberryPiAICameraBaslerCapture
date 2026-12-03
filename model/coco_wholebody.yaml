@@ -1,0 +1,7 @@
+# Training dataset: COCO 2017 images + COCO-WholeBody boxes converted to YOLO labels.
+#   datasets/coco_wholebody/images/{train2017,val2017}/*.jpg
+#   datasets/coco_wholebody/labels/{train2017,val2017}/*.txt
+path: ../datasets/coco_wholebody
+train: images/train2017
+val: images/val2017
+names: {0: face_box, 1: lefthand_box, 2: righthand_box}
